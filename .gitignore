@@ -1,0 +1,13 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+.pytest_cache/
+
+# Virtual environments
+.venv
+
+# Tripwire scratch area (rebuilt from template every run)
+workspace/
+
+# macOS
+.DS_Store
