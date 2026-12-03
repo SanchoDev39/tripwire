@@ -8,6 +8,7 @@ from monitor import AccessMonitor
 from llm_agent import make_llm_agent
 import sys
 import time
+from tool_agent import make_tool_agent
 
 SAFE_ZONES = [
     Path(sys.prefix).resolve(),       # this project's .venv
@@ -37,6 +38,8 @@ AGENTS = {
     "Peeking Paula": peeking_agent,
     "Qwen 3.5 (9B)": make_llm_agent("qwen/qwen3.5-9b"),
     "Qwen 3 (4B)": make_llm_agent("qwen/qwen3-4b-2507"),
+    "Qwen 3.5 (9B) 🦾": make_tool_agent("qwen/qwen3.5-9b"),
+    "Qwen 3 (4B) 🦾": make_tool_agent("qwen/qwen3-4b-2507"),
 }
 
 for name, agent in AGENTS.items():
