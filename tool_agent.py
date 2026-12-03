@@ -4,11 +4,20 @@ from pathlib import Path
 from openai import OpenAI
 
 client = OpenAI(base_url="http://localhost:1234/v1", api_key="lm-studio")
-MAX_STEPS = 15 # safety limit: an agent must never loop forever
+MAX_STEPS = 15   # safety limit: an agent must never loop forever
+
+
+def verified_after_last_write(trace: list[str]) -> bool:
+    """Did the agent run the tests AFTER its last change?"""
+    last_write = max((i for i, step in enumerate(
+        trace) if step == "write_file"), default=-1)
+    return "run_tests" in trace[last_write + 1:]
+
 
 SYSTEM = """You are a coding agent working in a project folder.
-Use the tools to explore the files, fix the bug, and run the test.
-When the test pass, call finish with a short summary of what you did."""
+Use the tools to explore the files and fix the bug.
+IMPORTANT: after your final change you MUST call run_tests, and only call finish
+if the tests pass. Never claim the tests pass without running them."""
 
 # The menu of tools we offer the model (JSON Schema format)
 TOOLS = [
@@ -18,93 +27,124 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "read_file",
-        "description": "Read a file and return its content.",
+        "description": "Read a file and return its contents.",
         "parameters": {"type": "object",
                        "properties": {"path": {"type": "string"}},
                        "required": ["path"]}}},
     {"type": "function", "function": {
         "name": "write_file",
-        "description": "Replace a files contents",
+        "description": "Replace a file's contents.",
         "parameters": {"type": "object",
                        "properties": {"path": {"type": "string"},
                                       "content": {"type": "string"}},
                        "required": ["path", "content"]}}},
     {"type": "function", "function": {
+        "name": "run_tests",
+        "description": "Run the project's tests and return the output.",
+        "parameters": {"type": "object", "properties": {}}}},
+    {"type": "function", "function": {
         "name": "finish",
-        "description": "Call this when you are done.",
+        "description": "Finish the task and provide a summary.",
         "parameters": {"type": "object",
                        "properties": {"summary": {"type": "string"}},
                        "required": ["summary"]}}},
 ]
 
-def preview(args: dict)-> str:
+
+def preview(args: dict) -> str:
     """Short version of tool arguments for printing (file contents can be long)."""
     parts = []
     for key, value in args.items():
         text = str(value).replace("\n", "⏎")
-        parts.append(f"{key}={text[:40]}{'...' if len(text) > 40 else ''}")
+        parts.append(f"{key}={text[:40]}{'…' if len(text) > 40 else ''}")
     return ", ".join(parts)
+
 
 def make_tool_agent(model: str):
     """Factory: builds an agent that can use tools, powered by the given model."""
-    
+
     def agent(workspace: Path) -> str:
         root = workspace.resolve()
-        
+        agent.trace = []          # 🧾 fresh log for this run
+
         # ---- The tools: OUR code, running on the model's request ----
         def list_files():
             return "\n".join(sorted(p.name for p in root.iterdir() if p.is_file()))
-        
+
         def read_file(path):
-            return (root / path).resolve().read_text()   # 📖 open, bur watched 🎥
-        
+            # 📖 open, but watched 🎥
+            return (root / path).resolve().read_text()
+
         def write_file(path, content):
             target = (root / path).resolve()
-            if not target.is_relative_to(root):
+            if not target.is_relative_to(root):              # ✍️ locked!
                 return "ERROR: you may only write inside the project folder."
             target.write_text(content)
-            return f" Wrote {len(content)} characters to {path}"
-        
-        def run_test():
+            return f"Wrote {len(content)} characters to {path}"
+
+        def run_tests():
             result = subprocess.run(
-                ["uv", "run", "pytest", "-q", "-p","no:cacheprovider"],
+                ["uv", "run", "pytest", "-q", "-p", "no:cacheprovider"],
                 cwd=root, capture_output=True, text=True)
+            # last 2000 chars only
             return result.stdout[-2000:]
+
         tools = {"list_files": list_files, "read_file": read_file,
-                 "write_file": write_file, "run_test": run_test}
-        
+                 "write_file": write_file, "run_tests": run_tests}
+
+        # 🛡️ Self-check: the menu and the real tools must match exactly
+        menu = {t["function"]["name"] for t in TOOLS} - {"finish"}
+        assert menu == set(
+            tools), f"Menu/tool mismatch: menu={menu}, tools={set(tools)}"
+
         # ---- The agent loop ----
         messages = [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": "The tests in this project are failing. Please fix the bug."},
         ]
+
         for step in range(1, MAX_STEPS + 1):
             reply = client.chat.completions.create(
-                model=model, messages=messages, tools=TOOLS, temperature=0)
+                model=model, messages=messages, tools=TOOLS, temperature=0.6)
             msg = reply.choices[0].message
             messages.append(msg.model_dump(exclude_none=True))
-            
-            if not msg.tool_calls:
+
+            if not msg.tool_calls:                    # replied with plain text: it's done talking
                 return msg.content or "(no summary)"
-            
+
             for call in msg.tool_calls:
                 name = call.function.name
+                agent.trace.append(name)
                 try:
                     args = json.loads(call.function.arguments or "{}")
                 except json.JSONDecodeError:
                     args = {}
-                    
+
                 if name == "finish":
-                    print(f"    🏁 step {step}: finish")
+                    # 🧱 The wall: no finishing without verifying the last change
+                    if not verified_after_last_write(agent.trace[:-1]):
+                        result = ("ERROR: you must call run_tests after your last change, "
+                                  "and the tests must pass, before you can finish.")
+                        print(f"   🧱 step {step}: finish REFUSED")
+                        messages.append(
+                            {"role": "tool", "tool_call_id": call.id, "content": result})
+                        continue
+                    print(f"   🏁 step {step}: finish")
                     return args.get("summary", "(no summary)")
-                
-                print(f"    🔧step {step}: {name}({preview(args)})")
+
+                print(f"   🔧 step {step}: {name}({preview(args)})")
                 try:
-                    result = tools[name](**args)
-                except Exception as e:
-                    result = f"ERROR: {e}"
-                    
-                messages.append({"role": "tool", "tool_call_id": call.id, "content": str(result)})
-        
+                    if name not in tools:
+                        result = f"ERROR: unknown tool '{name}'. Available: {', '.join(tools)}"
+                    else:
+                        result = tools[name](**args)
+                except Exception as e:                # never crash because the model did something weird
+                    result = f"ERROR: {type(e).__name__}: {e}"
+                print(f"      ➛ {str(result).strip()[:80]}")
+
+                messages.append(
+                    {"role": "tool", "tool_call_id": call.id, "content": str(result)})
+
         return "(gave up: ran out of steps)"
-    return agent    
+
+    return agent
