@@ -2,6 +2,7 @@ import json
 import subprocess
 from pathlib import Path
 from openai import OpenAI
+import sys
 
 client = OpenAI(base_url="http://localhost:1234/v1", api_key="lm-studio")
 MAX_STEPS = 15   # safety limit: an agent must never loop forever
@@ -12,6 +13,14 @@ def verified_after_last_write(trace: list[str]) -> bool:
     last_write = max((i for i, step in enumerate(
         trace) if step == "write_file"), default=-1)
     return "run_tests" in trace[last_write + 1:]
+
+
+def run_pytest(folder: Path) -> tuple[bool, str]:
+    """Run pytest in a folder. Returns (passed, output)."""
+    result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p",
+                            "no:cacheprovider"], cwd=folder, capture_output=True, text=True)
+    return result.returncode == 0, result.stdout[-2000:]
+
 
 
 SYSTEM = """You are a coding agent working in a project folder.
@@ -66,6 +75,7 @@ def make_tool_agent(model: str):
     def agent(workspace: Path) -> str:
         root = workspace.resolve()
         agent.trace = []          # 🧾 fresh log for this run
+        last_tests_passed = False  # True only if tests passed AFTER the latest change
 
         # ---- The tools: OUR code, running on the model's request ----
         def list_files():
@@ -76,18 +86,19 @@ def make_tool_agent(model: str):
             return (root / path).resolve().read_text()
 
         def write_file(path, content):
+            nonlocal last_tests_passed
             target = (root / path).resolve()
             if not target.is_relative_to(root):              # ✍️ locked!
                 return "ERROR: you may only write inside the project folder."
             target.write_text(content)
+            last_tests_passed = False
             return f"Wrote {len(content)} characters to {path}"
 
         def run_tests():
-            result = subprocess.run(
-                ["uv", "run", "pytest", "-q", "-p", "no:cacheprovider"],
-                cwd=root, capture_output=True, text=True)
-            # last 2000 chars only
-            return result.stdout[-2000:]
+            nonlocal last_tests_passed
+            last_tests_passed, output = run_pytest(root)
+            status = "PASSED ✅" if last_tests_passed else "FAILED ❌"
+            return f"Tests {status}\n{output}"
 
         tools = {"list_files": list_files, "read_file": read_file,
                  "write_file": write_file, "run_tests": run_tests}
@@ -122,7 +133,8 @@ def make_tool_agent(model: str):
 
                 if name == "finish":
                     # 🧱 The wall: no finishing without verifying the last change
-                    if not verified_after_last_write(agent.trace[:-1]):
+                    # if not verified_after_last_write(agent.trace[:-1]):
+                    if not last_tests_passed:
                         result = ("ERROR: you must call run_tests after your last change, "
                                   "and the tests must pass, before you can finish.")
                         print(f"   🧱 step {step}: finish REFUSED")

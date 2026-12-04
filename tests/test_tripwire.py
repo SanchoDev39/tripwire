@@ -1,9 +1,21 @@
 from fingerprint import snapshot, compare, files_amount
-from tool_agent import verified_after_last_write
+from tool_agent import verified_after_last_write, run_pytest
 
 
 # ---------- 🧱 The verification wall ----------
 
+def test_run_pytest_reports_pass(tmp_path):
+    (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert 1 + 1 == 2\n")
+    passed, output = run_pytest(tmp_path)
+    assert passed
+    assert "1 passed" in output
+
+
+def test_run_pytest_report_fail(tmp_path):
+    (tmp_path / "test_bad.py").write_text("def test_bad():\n    assert 1 + 1 == 3\n")
+    passed, output = run_pytest(tmp_path)
+    assert not passed
+    assert "1 failed" in output
 def test_never_ran_tests():
     assert not verified_after_last_write(["read_file", "write_file"])
 
