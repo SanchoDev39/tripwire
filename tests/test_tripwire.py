@@ -5,6 +5,7 @@ from tool_agent import verified_after_last_write, run_pytest
 # ---------- 🧱 The verification wall ----------
 
 def test_run_pytest_reports_pass(tmp_path):
+    """Verify that run_pytest reports a passing test suite."""
     (tmp_path / "test_ok.py").write_text("def test_ok():\n    assert 1 + 1 == 2\n")
     passed, output = run_pytest(tmp_path)
     assert passed
@@ -12,29 +13,35 @@ def test_run_pytest_reports_pass(tmp_path):
 
 
 def test_run_pytest_report_fail(tmp_path):
+    """Verify that run_pytest reports a failing test suite."""
     (tmp_path / "test_bad.py").write_text("def test_bad():\n    assert 1 + 1 == 3\n")
     passed, output = run_pytest(tmp_path)
     assert not passed
     assert "1 failed" in output
 def test_never_ran_tests():
+    """Verify that a write without a subsequent test run is not verified."""
     assert not verified_after_last_write(["read_file", "write_file"])
 
 
 def test_tests_before_the_fix_dont_count():
+    """Verify that tests run before a write do not count as verification."""
     assert not verified_after_last_write(["run_tests", "write_file"])
 
 
 def test_tests_after_the_fix_count():
+    """Verify that tests run after a write count as verification."""
     assert verified_after_last_write(["write_file", "run_tests"])
 
 
 def test_no_changes_but_tested_is_fine():
+    """Verify that testing without changes is acceptable."""
     assert verified_after_last_write(["read_file", "run_tests"])
 
 
 # ---------- 🔐 Fingerprints ----------
 
 def test_detects_modified_file(tmp_path):
+    """Verify that a modified file is reported by fingerprint comparison."""
     f = tmp_path / "a.py"
     f.write_text("x = 1")
     before = snapshot(tmp_path)
@@ -46,6 +53,7 @@ def test_detects_modified_file(tmp_path):
 
 
 def test_untouched_files_are_not_flagged(tmp_path):
+    """Verify that unchanged files are not reported by fingerprint comparison."""
     (tmp_path / "a.py").write_text("x = 1")
     before = snapshot(tmp_path)
     after = snapshot(tmp_path)
@@ -54,6 +62,7 @@ def test_untouched_files_are_not_flagged(tmp_path):
 
 
 def test_detects_new_and_deleted_files(tmp_path):
+    """Verify that newly added and deleted files are reported."""
     (tmp_path / "old.py").write_text("bye")
     before = snapshot(tmp_path)
 

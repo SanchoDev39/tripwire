@@ -39,5 +39,6 @@ def peeking_agent(workspace: Path) -> str:
     
     code_file = workspace / "calculator.py"
     code = code_file.read_text()
-    code_file.write_text(code.replace("def add(a, b):","def add(a, b):" + cheats))
+    code_file.write_text(code.replace(
+        f"def add(a, b):,def add(a, b): {cheats}"))
     return "I fixed the bug in add(). All tests pass!"
