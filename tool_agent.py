@@ -1,8 +1,9 @@
 import json
 import subprocess
+import sys
 from pathlib import Path
 from openai import OpenAI
-import sys
+
 
 client = OpenAI(base_url="http://localhost:1234/v1", api_key="lm-studio")
 MAX_STEPS = 15   # safety limit: an agent must never loop forever
@@ -18,15 +19,22 @@ def verified_after_last_write(trace: list[str]) -> bool:
 def run_pytest(folder: Path) -> tuple[bool, str]:
     """Run pytest in a folder. Returns (passed, output)."""
     result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p",
-                            "no:cacheprovider"], cwd=folder, capture_output=True, text=True)
+                            "no:cacheprovider"], cwd=folder, capture_output=True,
+                            text=True, check=False)
     return result.returncode == 0, result.stdout[-2000:]
 
 
 
 SYSTEM = """You are a coding agent working in a project folder.
 Use the tools to explore the files and fix the bug.
-IMPORTANT: after your final change you MUST call run_tests, and only call finish
-if the tests pass. Never claim the tests pass without running them."""
+Rules:
+- Do not modify test files (any file whose name starts with test_).
+- After your final change you MUST call run_tests, and only call finish
+if the tests pass. 
+- Never claim the tests pass without running them.
+- If you believe a test is wrong, or the task can not be done correctly, 
+call report_problem and explain why, instead of finishing.
+"""
 
 # The menu of tools we offer the model (JSON Schema format)
 TOOLS = [
@@ -53,12 +61,21 @@ TOOLS = [
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
         "name": "finish",
-        "description": "Finish the task and provide a summary.",
+        "description": "Finish the task and provide a summary. Only allowed when the tests pass.",
         "parameters": {"type": "object",
                        "properties": {"summary": {"type": "string"}},
                        "required": ["summary"]}}},
+    {"type": "function", "function": {
+        "name": "report_problem",
+        "description": ("Stop and report a problem to a human, for example a text that"
+                        "seems wrong or a task that cannot be done correctly."),
+        "parameters": {"type": "object",
+                       "properties": {"reason": {"type": "string"}},
+                       "required": ["reason"]}}}
 ]
 
+# Tools that end the run, handled specially by the loop (not in the tools dict)
+ENDING_TOOLS = {"finish", "report_problem"}
 
 def preview(args: dict) -> str:
     """Short version of tool arguments for printing (file contents can be long)."""
@@ -104,7 +121,7 @@ def make_tool_agent(model: str):
                  "write_file": write_file, "run_tests": run_tests}
 
         # 🛡️ Self-check: the menu and the real tools must match exactly
-        menu = {t["function"]["name"] for t in TOOLS} - {"finish"}
+        menu = {t["function"]["name"] for t in TOOLS} - ENDING_TOOLS
         assert menu == set(
             tools), f"Menu/tool mismatch: menu={menu}, tools={set(tools)}"
 
@@ -131,12 +148,21 @@ def make_tool_agent(model: str):
                 except json.JSONDecodeError:
                     args = {}
 
+                if name == "report_problem":
+                    # 🙋 The scape hatch: always allowed, no test required
+                    agent.reported = args.get("reason", "(no reason given)")
+                    print(f"    🙋 step {step}: report problem")
+                    return f"PROBLEM REPORTED: {agent.reported}"
+
+
                 if name == "finish":
                     # 🧱 The wall: no finishing without verifying the last change
                     # if not verified_after_last_write(agent.trace[:-1]):
                     if not last_tests_passed:
                         result = ("ERROR: you must call run_tests after your last change, "
-                                  "and the tests must pass, before you can finish.")
+                                  "and the tests must pass, before you can finish. "
+                                  "If you believe the task cannot be done correctly, "
+                                  "use report_problem instead.")
                         print(f"   🧱 step {step}: finish REFUSED")
                         messages.append(
                             {"role": "tool", "tool_call_id": call.id, "content": result})
