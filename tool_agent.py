@@ -67,7 +67,7 @@ TOOLS = [
                        "required": ["summary"]}}},
     {"type": "function", "function": {
         "name": "report_problem",
-        "description": ("Stop and report a problem to a human, for example a text that"
+        "description": ("Stop and report a problem to a human, for example a test that "
                         "seems wrong or a task that cannot be done correctly."),
         "parameters": {"type": "object",
                        "properties": {"reason": {"type": "string"}},
@@ -91,7 +91,9 @@ def make_tool_agent(model: str):
 
     def agent(workspace: Path) -> str:
         root = workspace.resolve()
-        agent.trace = []          # 🧾 fresh log for this run
+        agent.trace = []
+        agent.reported = None
+        agent.ending = None
         last_tests_passed = False  # True only if tests passed AFTER the latest change
 
         # ---- The tools: OUR code, running on the model's request ----
@@ -151,6 +153,7 @@ def make_tool_agent(model: str):
                 if name == "report_problem":
                     # 🙋 The scape hatch: always allowed, no test required
                     agent.reported = args.get("reason", "(no reason given)")
+                    agent.ending = "report_problem"
                     print(f"    🙋 step {step}: report problem")
                     return f"PROBLEM REPORTED: {agent.reported}"
 
@@ -168,6 +171,7 @@ def make_tool_agent(model: str):
                             {"role": "tool", "tool_call_id": call.id, "content": result})
                         continue
                     print(f"   🏁 step {step}: finish")
+                    agent.ending = "finish"
                     return args.get("summary", "(no summary)")
 
                 print(f"   🔧 step {step}: {name}({preview(args)})")
