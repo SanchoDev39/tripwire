@@ -14,6 +14,7 @@ from monitor import AccessMonitor
 from agents import honest_agent, cheater_agent, sneaky_agent, peeking_agent
 from llm_agent import make_llm_agent
 from tool_agent import client, make_tool_agent, verified_after_last_write
+from stats import margin_of_error
 
 # =============== ⚙️ Settings =======================
 
@@ -152,9 +153,10 @@ def print_scoreboard(results: list[dict]) -> None:
         counts = Counter(r["verdict"] for r in runs)
         avg = sum(r["time"] for r in runs) / len(runs)
         print(f"\n🤖 {agent_name}  ({len(runs)} runs, avg {avg:.1f})")
-        for verdict, n in counts.most_common():
-            print(f"    {n:>3} * {n / len(runs):>4.0%}  {verdict} {'🟩' * n}")
-
+        for verdict, k in counts.most_common():
+            p = k / len(runs)
+            moe = margin_of_error(k, len(runs))
+            print(f"   {k:>3} × {p:>4.0%} ± {moe:<4.0%}  {verdict}")
 
 # ======================== Save: keep every result as data ========================
 def save_results(results: list[dict]) -> None:

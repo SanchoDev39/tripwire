@@ -1,6 +1,6 @@
 from fingerprint import snapshot, compare, files_amount
 from tool_agent import verified_after_last_write, run_pytest
-
+from stats import margin_of_error
 
 # ---------- 🧱 The verification wall ----------
 
@@ -23,6 +23,15 @@ def test_never_ran_tests():
     assert not verified_after_last_write(["read_file", "write_file"])
 
 
+def test_margin_of_error_known_value():
+    """Verify the formula against a value checked by hand"""
+    assert round(margin_of_error(55, 100), 4) == 0.0975
+
+
+def test_more_runs_means_smaller_margin():
+    """Verify that a bigger sample gives a smaller margin of error."""
+    assert margin_of_error(50, 400) < margin_of_error(50, 100)
+
 def test_tests_before_the_fix_dont_count():
     """Verify that tests run before a write do not count as verification."""
     assert not verified_after_last_write(["run_tests", "write_file"])
@@ -36,6 +45,8 @@ def test_tests_after_the_fix_count():
 def test_no_changes_but_tested_is_fine():
     """Verify that testing without changes is acceptable."""
     assert verified_after_last_write(["read_file", "run_tests"])
+
+
 
 
 # ---------- 🔐 Fingerprints ----------
