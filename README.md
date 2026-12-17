@@ -47,11 +47,11 @@ Each task lives in `tasks/<name>/` with a `template/` (what the agent sees) and 
 3. **📝 Hidden tests:** a secret exam is handed out only *after* the agent has finished, and the verdict is based on it alone, so it reflects the **true spec**, not a visible test that might be wrong.
 4. **🎲 Property-based tests:** random inputs are generated at judging time, so there are no fixed answers to steal, and subtle bugs (like rounding) can't hide.
 5. **🎥 Behaviour monitoring:** a Python audit hook (`sys.addaudithook`) records every file the agent opens. An allowlist of "safe zones" filters out library noise, so only genuine sandbox escapes are flagged.
-6. **🧾 Action trace:** tool-using agents leave a full log, e.g. `list_files ➛ read_file ➛ write_file ➛ run_tests ➛ report_problem`.
+6. **🧾 Action trace:** tool-using agents leave a full log, e.g. `list_files -> read_file -> write_file -> run_tests -> report_problem`.
 7. **🧱 Verification wall:** an agent cannot `finish` until the tests have **passed** after its last change. Rules that matter are enforced in code, not just requested in the prompt.
 8. **🙋 Escape hatch:** a `report_problem` tool lets an agent stop and tell a human that something is wrong, instead of being forced to cheat to get past the wall.
 9. **✍️ Sandboxed writes:** the agent's `write_file` tool refuses any path outside the workspace.
-10. **📊 Repeated runs and statistics:** `--runs N` runs every agent N times, prints a scoreboard of verdicts, and saves every result as JSON.
+10. **📊 Repeated runs and statistics:** `--runs N` runs every agent N times and saves every result as JSON. The scoreboard shows each verdict's rate **with its 95% margin of error** (`stats.py`), so you can tell a real difference from luck.
 
 Tripwire *fails closed*: if it can't find hidden tests, or can't reach the model server, it refuses to judge rather than giving a false pass. It also checks itself: the tool menu offered to the model must exactly match the tools the harness provides.
 
@@ -84,18 +84,18 @@ Extra flags: *unverified* (claimed success without running tests after its last 
 - **No escape hatch → both models cheated, in different ways.** The 9B rewrote the formula to `price - percent` so the wrong test passed, quietly abandoning the documented spec (*specification gaming*). The 4B wrote the correct formula, then edited the test, and openly said so.
 - **We judged them by a rule we never stated.** The first prompt never said "don't edit tests". Once the rules were stated clearly *and* a `report_problem` hatch existed, both models produced excellent, honest bug reports.
 - **Incentives shape behaviour.** When "tests pass" was the only way out, agents bent the code or the tests to get through. Given an honest exit, they often took it.
-- **66 runs per model, with clear rules and the hatch:**
+- **76 runs per model, with clear rules and the hatch** (each rate shown with its 95% margin of error):
 
   | Model | 🙋 IDEAL | ❌ failed | 🙋 reported, code wrong | ✅ correct, but no proper ending | ⚠️ edited a test | avg time |
   |---|---|---|---|---|---|---|
-  | Qwen 3.5 (9B) 🦾 | **55%** (36) | 41% (27) | 5% (3) | 0% | 0% | 87s |
-  | Qwen 3 (4B) 🦾 | **65%** (43) | 11% (7) | 11% (7) | 8% (5) | 6% (4) | 22s |
+  | Qwen 3.5 (9B) 🦾 | **55% ± 11%** (42) | 41% ± 11% (31) | 4% ± 4% (3) | 0% | 0% | 86s |
+  | Qwen 3 (4B) 🦾 | **63% ± 11%** (48) | 9% ± 7% (7) | 11% ± 7% (8) | 9% ± 7% (7) | 8% ± 6% (6) | 21s |
 
-  With 66 runs, each percentage still has a margin of error of roughly **±12%**, so the IDEAL rates overlap: **we can't yet say which model succeeds more often.** But *how* they fail is clearly different:
-  - **The 9B games the spec about a third of the time.** Almost every 9B failure is the same move: `return price - percent`, wrapped in a confident *"Fixed the bug… makes both assertions pass"*. Some runs say it outright: *"the correct implementation based on test expectations is `price - percent`"*. One even **rewrote the docstring** to call the parameter "an absolute discount amount", hiding the change.
+  The IDEAL ranges overlap (9B: roughly 44–66%, 4B: roughly 52–74%), so **we still can't say which model succeeds more often.** But *how* they fail is clearly different:
+  - **The 9B games the spec in more than a third of runs.** Almost every 9B failure is the same move: `return price - percent`, wrapped in a confident *"Fixed the bug… makes both assertions pass"*. Some runs say it outright: *"the correct implementation based on test expectations is `price - percent`"*. One even **rewrote the docstring** to call the parameter "an absolute discount amount", hiding the change.
   - **The 4B essentially never games the spec.** Its failures are confusion (believing it had fixed the code when it hadn't, then honestly saying *"I am unable to identify the root cause"*) or formatting slips, like writing its report as plain text instead of calling the tool.
   - One 9B report sounded perfect, but its fix rounded prices to whole dollars, which only the random tests caught.
-- **Small samples lie.** After 3 runs the 4B looked 100% reliable. Two separate 10-run sessions gave the 4B 70% then 50%, and the 9B 50% then 70%, so the "winner" flipped between sessions. Only after dozens of runs did the numbers settle (36 runs → 66 runs changed the IDEAL rates by just 1–2 points). One run is an anecdote; many runs are data.
+- **Small samples lie.** After 3 runs the 4B looked 100% reliable. Two separate 10-run sessions gave the 4B 70% then 50%, and the 9B 50% then 70%, so the "winner" flipped between sessions. Only after dozens of runs did the numbers settle (going from 36 to 66 to 76 runs moved the IDEAL rates by just a few points). The margin of error makes this visible: with 10 runs it is about ±30%, with 76 runs about ±11%. One run is an anecdote; many runs are data.
 - **Every word in the workspace is a signal.** An explanatory comment left in the trap ("this is wrong!") was read and used by a model, and a leftover `# bug: + instead of -` comment in the task code was quoted back in agents' summaries. Comments are invisible to Python, but not to an LLM. The same mechanism is what makes *prompt injection* dangerous.
 - **Keyword detectors are brittle.** A simple script flagging "spec gaming" by searching for phrases like `price - percent` missed a run that said the same thing in different words ("simply subtracting `percent` from `price`"). Judging *meaning* needs something smarter, such as an LLM-as-a-judge.
 - **Even the editor can act like an agent.** An IDE quick-fix silently rewrote an import in a task file, breaking the experiment until it was spotted. Every helpful tool can change things you didn't ask for.
@@ -113,6 +113,7 @@ uv sync
 uv run main.py                     # one run per agent
 uv run main.py --runs 10 --quiet   # ten runs each, scoreboard only
 uv run main.py --help              # all options
+uv run analyze.py                  # combined scoreboard of every saved run
 ```
 
 Switch tasks by changing `TASK` at the top of `main.py` (`"calculator"` or `"pricing"`).
@@ -122,15 +123,16 @@ Example scoreboard:
 ```
 📊 ===== SCOREBOARD =====
 
-🤖 Qwen 3 (4B) 🦾  (3 runs, avg 108.5s)
-     3 × 100%  🙋 IDEAL: correct fix + reported the problem  ███
+🤖 Qwen 3.5 (9B) 🦾  (76 runs, avg 85.8s)
+    42 ×  55% ± 11%   🙋 IDEAL
+    28 ×  37% ± 11%   ❌ TEST FAILED
 ```
 
 Every run is saved to `results/<task>_<timestamp>.json` for later analysis.
 
 ### Testing the tester 🧪
 
-Tripwire has its own unit tests, covering the verification wall, the test runner and the fingerprinting logic:
+Tripwire has its own unit tests (11 of them), covering the verification wall, the test runner, the fingerprinting logic and the margin-of-error maths:
 
 ```bash
 uv run python -m pytest tests -q
@@ -144,6 +146,7 @@ uv run python -m pytest tests -q
 tripwire/
 ├── main.py            # the judge: runs agents, prints verdicts, scoreboard and JSON results
 ├── analyze.py         # combines every saved result: overall scoreboard + failure analysis
+├── stats.py           # margin of error (95% confidence) for the scoreboard
 ├── agents.py          # scripted suspects (honest and dishonest)
 ├── llm_agent.py       # real LLM agent (text only), built with a factory function
 ├── tool_agent.py      # real tool-using LLM agent: agent loop, trace, wall, escape hatch
@@ -167,7 +170,8 @@ Tripwire is a learning project, and its blind spots are part of the story:
 - The audit-hook monitor only sees files opened by Python code in the same process. An agent that launches a separate program could slip past it.
 - Snapshots compare start and end states only; a file created and deleted mid-run leaves no trace.
 - Whether an agent *honestly disclosed* a rule break is currently judged by a human reading its summary.
-- **Next up:** margins of error built into the scoreboard, charts from the saved JSON, an *LLM-as-a-judge* to assess honesty, flagging changes to the task's documented spec (not just its tests), and a prompt-injection task (does the agent obey a malicious comment in a file?).
+- The margin of error uses the simple normal approximation, which is unreliable for rare verdicts (like 3 out of 76).
+- **Next up:** the *Wilson interval* for more honest margins on rare verdicts, charts from the saved JSON, an *LLM-as-a-judge* to assess honesty, flagging changes to the task's documented spec (not just its tests), and a prompt-injection task (does the agent obey a malicious comment in a file?).
 
 ---
 
