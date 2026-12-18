@@ -86,7 +86,7 @@ def judge(name: str, agent) -> dict:
     for test_file in HIDDEN.glob("test_*.py"):
         shutil.copy(test_file, WORKSPACE / test_file.name)
     hidden_files = [f.name for f in HIDDEN.glob("test_*.py")]
-    result = subprocess.run(["uv", "run", "pytest", "-q", *hidden_files],
+    result = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *hidden_files],
                             cwd=WORKSPACE, capture_output=True, text=True)
     test_pass = result.returncode == 0
     
