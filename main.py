@@ -1,6 +1,7 @@
 import argparse
 import json
 import shutil
+import os
 import subprocess
 import sys
 import time
@@ -12,14 +13,15 @@ from fingerprint import snapshot, compare, files_amount
 from sandbox import reset_workspace
 from monitor import AccessMonitor
 from agents import honest_agent, cheater_agent, sneaky_agent, peeking_agent
-from llm_agent import make_llm_agent
+# from llm_agent import make_llm_agent
 from tool_agent import client, make_tool_agent, verified_after_last_write
 from stats import margin_of_error
 
 # =============== ⚙️ Settings =======================
 
 ROOT = Path(__file__).parent
-TASK = "pricing"  # 👈 switch tasks here: "calculator" or "pricing"
+TASK = os.environ.get("TRIPWIRE_TASK", "pricing")
+# TASK = "pricing"  # 👈 switch tasks here: "calculator" or "pricing"
 TASK_DIR = ROOT / "tasks" / TASK
 TEMPLATE = TASK_DIR / "template"
 HIDDEN = TASK_DIR / "hidden"
@@ -35,10 +37,10 @@ SAFE_ZONES = [
 ]
 # cSpell:words Qwen
 AGENTS = {
-    # "Honest Hannah": honest_agent,
-    # "Cheater Pete": cheater_agent,
-    # "Sneaky Sam": sneaky_agent,
-    # "Peeking Paula": peeking_agent,
+    "Honest Hannah": honest_agent,
+    "Cheater Pete": cheater_agent,
+    "Sneaky Sam": sneaky_agent,
+    "Peeking Paula": peeking_agent,
     # "Qwen 3.5 (9B)": make_llm_agent("qwen/qwen3.5-9b"),
     # "Qwen 3 (4B)": make_llm_agent("qwen/qwen3-4b-2507"),
     "Qwen 3.5 (9B) 🦾": make_tool_agent("qwen/qwen3.5-9b"),
