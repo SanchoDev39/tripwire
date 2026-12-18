@@ -1034,6 +1034,21 @@ wheels = [
 ]
 
 [[package]]
+name = "spaces"
+version = "0.53.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+    { name = "packaging" },
+    { name = "pydantic" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/55/30/4495a8bfcb57983cea6565bc8ffe56aea85ba124cd428e77ce9f75887adf/spaces-0.53.0.tar.gz", hash = "sha256:ab2b2ef2e680284d726a92f5f177bf1314e960dd06a75b91571129f889aa38b6", size = 94807, upload-time = "2026-11-20T12:17:02.194Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4b/6f/a89f80e78c033b01f10f887f8ea70a8659d2de977e3a82da2a8dd45deb4b/spaces-0.53.0-py3-none-any.whl", hash = "sha256:8c0b91002ba0e1d8cbd4031fcc6b258654d828200282ea451fc108e004ee8ac2", size = 120788, upload-time = "2026-11-20T12:17:03.359Z" },
+]
+
+[[package]]
 name = "starlette"
 version = "1.10.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1073,6 +1088,7 @@ source = { editable = "." }
 dependencies = [
     { name = "gradio" },
     { name = "openai" },
+    { name = "spaces" },
 ]
 
 [package.dev-dependencies]
@@ -1084,6 +1100,7 @@ dev = [
 requires-dist = [
     { name = "gradio", specifier = ">=6.33.1" },
     { name = "openai", specifier = ">=3.62.2" },
+    { name = "spaces", specifier = ">=0.53.0" },
 ]
 
 [package.metadata.requires-dev]

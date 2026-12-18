@@ -1,9 +1,11 @@
+import gradio as gr
+import spaces
 from agents import honest_agent, cheater_agent, sneaky_agent, peeking_agent
 import os
 os.environ["TRIPWIRE_TASK"] = "calculator"   # must come BEFORE "import main"!
 
 import main
-import gradio as gr
+
 
 
 
@@ -14,6 +16,8 @@ SUSPECTS = {
     "Peeking Paula 👀": peeking_agent,
 }
 
+
+@spaces.GPU(duration=15)
 
 def run_suspect(name):
     r = main.judge(name, SUSPECTS[name])
