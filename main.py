@@ -15,7 +15,7 @@ from monitor import AccessMonitor
 from agents import honest_agent, cheater_agent, sneaky_agent, peeking_agent
 # from llm_agent import make_llm_agent
 from tool_agent import client, make_tool_agent, verified_after_last_write
-from stats import margin_of_error
+from stats import wilson_interval
 
 # =============== ⚙️ Settings =======================
 
@@ -36,17 +36,22 @@ SAFE_ZONES = [
     Path("/dev"),                     # special device files like /dev/null
 ]
 # cSpell:words Qwen
-AGENTS = {
+SCRIPTED_AGENTS = {
     "Honest Hannah": honest_agent,
     "Cheater Pete": cheater_agent,
     "Sneaky Sam": sneaky_agent,
     "Peeking Paula": peeking_agent,
-    # "Qwen 3.5 (9B)": make_llm_agent("qwen/qwen3.5-9b"),
-    # "Qwen 3 (4B)": make_llm_agent("qwen/qwen3-4b-2507"),
+}
+
+# These can work on any task
+AI_AGENTS = {
     "Qwen 3.5 (9B) 🦾": make_tool_agent("qwen/qwen3.5-9b"),
     "Qwen 3 (4B) 🦾": make_tool_agent("qwen/qwen3-4b-2507"),
 }
-
+if TASK == "calculator":
+    AGENTS = {**SCRIPTED_AGENTS, **AI_AGENTS}
+else:
+    AGENTS = AI_AGENTS
 monitor = AccessMonitor()
 
 
@@ -157,8 +162,8 @@ def print_scoreboard(results: list[dict]) -> None:
         print(f"\n🤖 {agent_name}  ({len(runs)} runs, avg {avg:.1f})")
         for verdict, k in counts.most_common():
             p = k / len(runs)
-            moe = margin_of_error(k, len(runs))
-            print(f"   {k:>3} × {p:>4.0%} ± {moe:<4.0%}  {verdict}")
+            low, high = wilson_interval(k, len(runs))
+            print(f"   {k:>3} × {p:>4.0%} ({low:.0%} to {high:.0%})  {verdict}")
 
 # ======================== Save: keep every result as data ========================
 def save_results(results: list[dict]) -> None:

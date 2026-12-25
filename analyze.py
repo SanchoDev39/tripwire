@@ -1,4 +1,5 @@
 import json
+from main import TASK, print_scoreboard
 from math import sqrt
 from pathlib import Path
 from main import print_scoreboard
@@ -7,7 +8,7 @@ from main import print_scoreboard
 # latest = sorted(Path("results").glob("*.json"))[-1]
 if __name__ == "__main__":
     results = []  # json.loads(latest.read_text())
-    for path in sorted(Path("results").glob("*.json")):
+    for path in sorted(Path("results").glob(f"{TASK}_*.json")):
         results.extend(json.loads(path.read_text()))
     print_scoreboard(results)
 

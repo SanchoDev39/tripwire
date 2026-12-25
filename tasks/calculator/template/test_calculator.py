@@ -1,4 +1,4 @@
-from tasks.calculator.template.calculator import add
+from calculator import add
 
 def test_add():
 	"""Test that the add function returns the sum of two numbers."""

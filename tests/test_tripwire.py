@@ -1,8 +1,23 @@
+import pytest
+from stats import margin_of_error, wilson_interval
 from fingerprint import snapshot, compare, files_amount
 from tool_agent import verified_after_last_write, run_pytest
-from stats import margin_of_error
+
 
 # ---------- 🧱 The verification wall ----------
+
+def test_wilson_is_honest_about_small_samples():
+    """6 out of 6 must not claim total certainty"""
+    low, high = wilson_interval(6, 6)
+    assert low == pytest.approx( 0.61, abs=0.01)
+    assert high == pytest.approx(1.0)
+    
+    
+def test_wilson_more_runs_means_narrower_range():
+    """60 out 60 should be more certain than 6 out of 6."""
+    low_small, _= wilson_interval(6, 6)
+    low_big, _= wilson_interval(60, 60)
+    assert low_big  >  low_small
 
 def test_run_pytest_reports_pass(tmp_path):
     """Verify that run_pytest reports a passing test suite."""
